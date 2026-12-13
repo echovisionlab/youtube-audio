@@ -1,6 +1,15 @@
 import { Innertube, Platform } from 'youtubei.js';
 import { YoutubeAudioError } from './errors.js';
 import { fetchWithRetry } from './fetch-retry.js';
+/** Names the YouTube.js client whose resolution failed with `cause`. */
+class YoutubeJsClientError extends Error {
+    client;
+    constructor(client, cause) {
+        super(`YouTube.js client ${client} failed.`, { cause });
+        this.name = 'YoutubeJsClientError';
+        this.client = client;
+    }
+}
 const DEFAULT_CLIENT_TYPES = [
     'VISIONOS',
     'YTKIDS',
@@ -22,6 +31,7 @@ export function createYoutubeJsAudioProvider(options = {}) {
                 rethrowYoutubeJsError(error, signal);
             }
             throwIfAborted(signal);
+            const errors = [];
             let lastError;
             for (const clientType of clientTypes) {
                 try {
@@ -29,10 +39,13 @@ export function createYoutubeJsAudioProvider(options = {}) {
                 }
                 catch (error) {
                     throwIfAborted(signal);
+                    errors.push(new YoutubeJsClientError(clientType, error));
                     lastError = error;
                 }
             }
-            rethrowYoutubeJsError(lastError, signal);
+            rethrowYoutubeJsError(lastError instanceof YoutubeAudioError
+                ? lastError
+                : new AggregateError(errors, 'Every YouTube.js client failed.'), signal);
         },
     };
     function getInnertube() {
