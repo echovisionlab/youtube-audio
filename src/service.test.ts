@@ -15,6 +15,7 @@ const NOW = 1_700_000_000_000;
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('youtube audio service', () => {
@@ -243,12 +244,14 @@ describe('youtube audio service', () => {
     const classifiedService = createService({
       provider: { resolve: async () => Promise.reject(classified) },
     });
+    const unknown = new Error('secret');
     const unknownService = createService({
-      provider: { resolve: async () => Promise.reject(new Error('secret')) },
+      provider: { resolve: async () => Promise.reject(unknown) },
     });
 
     await expect(classifiedService.resolve(request())).rejects.toBe(classified);
     await expect(unknownService.resolve(request())).rejects.toMatchObject({
+      cause: unknown,
       code: 'UPSTREAM_FAILURE',
       message: 'YouTube audio resolution failed.',
     });
@@ -353,20 +356,74 @@ describe('youtube audio service', () => {
     })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
   });
 
-  it('normalizes fetch failures without exposing the upstream URL', async () => {
-    const service = createService({
-      fetch: vi.fn(async () => Promise.reject(new Error('token=secret'))),
-    });
+  it('retries a range request whose fetch throws once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(rangeResponse([10], 'bytes 0-0/4'));
+    const service = createService({ fetch });
     const resolved = await service.resolve(request());
 
-    await expect(service.read({
+    const pending = service.read({
       range: 'bytes=0-0',
       sourceId: resolved.sourceId,
       subject: 'user-1',
-    })).rejects.toEqual(expect.objectContaining({
+    });
+    await vi.runAllTimersAsync();
+    const response = await pending;
+
+    expect(response.status).toBe(206);
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([10]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after two retries and keeps the last fetch error as the cause', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const lastError = new TypeError('fetch failed: token=secret');
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockRejectedValueOnce(lastError);
+    const service = createService({ fetch });
+    const resolved = await service.resolve(request());
+
+    const pending = service.read({
+      range: 'bytes=0-0',
+      sourceId: resolved.sourceId,
+      subject: 'user-1',
+    }).catch((error: unknown) => error);
+    await vi.runAllTimersAsync();
+    const error = await pending;
+
+    expect(error).toBeInstanceOf(YoutubeAudioError);
+    expect(error).toMatchObject({
+      cause: lastError,
       code: 'UPSTREAM_FAILURE',
       message: 'The upstream audio range request failed.',
-    }));
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops retrying when the read is aborted during the retry wait', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const controller = new AbortController();
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockRejectedValue(new TypeError('fetch failed'));
+    const service = createService({ fetch });
+    const resolved = await service.resolve(request());
+
+    const pending = service.read({
+      range: 'bytes=0-0',
+      signal: controller.signal,
+      sourceId: resolved.sourceId,
+      subject: 'user-1',
+    }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(100);
+    controller.abort();
+
+    await expect(pending).resolves.toMatchObject({ code: 'REQUEST_ABORTED' });
+    await vi.runAllTimersAsync();
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it('maps fetch cancellation to REQUEST_ABORTED', async () => {

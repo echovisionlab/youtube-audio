@@ -10,6 +10,7 @@ import type {
   YoutubeAudioUpstreamSource,
 } from './contracts.js';
 import { YoutubeAudioError } from './errors.js';
+import { fetchWithRetry } from './fetch-retry.js';
 import { parseYoutubeVideoUrl } from './youtube-url.js';
 
 const DEFAULT_SOURCE_TTL_MS = 10 * 60 * 1_000;
@@ -111,18 +112,19 @@ export function createYoutubeAudioService(
     const headers = createUpstreamHeaders(record.upstream, range.header);
     let response: Response;
     try {
-      response = await fetchSource(record.upstream.url, {
+      response = await fetchWithRetry(fetchSource, record.upstream.url, {
         cache: 'no-store',
         headers,
         method: 'GET',
         redirect: 'follow',
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       });
-    } catch {
+    } catch (error) {
       throwIfAborted(request.signal);
       throw new YoutubeAudioError(
         'UPSTREAM_FAILURE',
         'The upstream audio range request failed.',
+        { cause: error },
       );
     }
     try {
@@ -356,6 +358,7 @@ function rethrowProviderError(error: unknown, signal?: AbortSignal): never {
   throw new YoutubeAudioError(
     'UPSTREAM_FAILURE',
     'YouTube audio resolution failed.',
+    { cause: error },
   );
 }
 

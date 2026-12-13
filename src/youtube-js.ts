@@ -5,6 +5,7 @@ import type {
   YoutubeVideoReference,
 } from './contracts.js';
 import { YoutubeAudioError } from './errors.js';
+import { fetchWithRetry } from './fetch-retry.js';
 
 export interface CreateYoutubeJsAudioProviderOptions {
   /** Optional YouTube.js session, useful when the application owns its cache. */
@@ -136,7 +137,7 @@ async function validateRandomAccessSource(
   ]);
   for (const position of positions) {
     throwIfAborted(signal);
-    const response = await fetcher(source.url, {
+    const response = await fetchWithRetry(fetcher, source.url, {
       headers: { Range: `bytes=${position}-${position}` },
       ...(signal === undefined ? {} : { signal }),
     });
@@ -292,5 +293,6 @@ function rethrowYoutubeJsError(error: unknown, signal?: AbortSignal): never {
   throw new YoutubeAudioError(
     'UPSTREAM_FAILURE',
     'YouTube.js could not resolve the audio source.',
+    { cause: error },
   );
 }

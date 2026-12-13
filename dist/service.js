@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { YoutubeAudioError } from './errors.js';
+import { fetchWithRetry } from './fetch-retry.js';
 import { parseYoutubeVideoUrl } from './youtube-url.js';
 const DEFAULT_SOURCE_TTL_MS = 10 * 60 * 1_000;
 const MAX_SOURCE_TTL_MS = 60 * 60 * 1_000;
@@ -91,7 +92,7 @@ export function createYoutubeAudioService(options) {
         const headers = createUpstreamHeaders(record.upstream, range.header);
         let response;
         try {
-            response = await fetchSource(record.upstream.url, {
+            response = await fetchWithRetry(fetchSource, record.upstream.url, {
                 cache: 'no-store',
                 headers,
                 method: 'GET',
@@ -99,9 +100,9 @@ export function createYoutubeAudioService(options) {
                 ...(request.signal === undefined ? {} : { signal: request.signal }),
             });
         }
-        catch {
+        catch (error) {
             throwIfAborted(request.signal);
-            throw new YoutubeAudioError('UPSTREAM_FAILURE', 'The upstream audio range request failed.');
+            throw new YoutubeAudioError('UPSTREAM_FAILURE', 'The upstream audio range request failed.', { cause: error });
         }
         try {
             throwIfAborted(request.signal);
@@ -263,7 +264,7 @@ function rethrowProviderError(error, signal) {
     if (error instanceof YoutubeAudioError) {
         throw error;
     }
-    throw new YoutubeAudioError('UPSTREAM_FAILURE', 'YouTube audio resolution failed.');
+    throw new YoutubeAudioError('UPSTREAM_FAILURE', 'YouTube audio resolution failed.', { cause: error });
 }
 function invalidUpstream() {
     return new YoutubeAudioError('INVALID_UPSTREAM_RESPONSE', 'The resolved YouTube audio source is invalid.');
