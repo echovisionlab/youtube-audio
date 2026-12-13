@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.10](https://github.com/echovisionlab/youtube-audio/compare/v0.1.9...v0.1.10) (2026-12-13)
+
+
+### Bug Fixes
+
+* keep every client error when resolution fails ([#33](https://github.com/echovisionlab/youtube-audio/issues/33)) ([54cdd12](https://github.com/echovisionlab/youtube-audio/commit/54cdd122b4168262933538909bf2299c804ddbb3))
+
 ## [0.1.9](https://github.com/echovisionlab/youtube-audio/compare/v0.1.8...v0.1.9) (2026-12-13)
 
 
