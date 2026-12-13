@@ -20,6 +20,17 @@ export interface CreateYoutubeJsAudioProviderOptions {
   readonly format?: string;
 }
 
+/** Names the YouTube.js client whose resolution failed with `cause`. */
+class YoutubeJsClientError extends Error {
+  readonly client: Types.InnerTubeClient;
+
+  constructor(client: Types.InnerTubeClient, cause: unknown) {
+    super(`YouTube.js client ${client} failed.`, { cause });
+    this.name = 'YoutubeJsClientError';
+    this.client = client;
+  }
+}
+
 const DEFAULT_CLIENT_TYPES: readonly Types.InnerTubeClient[] = [
   'VISIONOS',
   'YTKIDS',
@@ -44,16 +55,23 @@ export function createYoutubeJsAudioProvider(
         rethrowYoutubeJsError(error, signal);
       }
       throwIfAborted(signal);
+      const errors: YoutubeJsClientError[] = [];
       let lastError: unknown;
       for (const clientType of clientTypes) {
         try {
           return await resolveWithClient(innertube, video, clientType, signal);
         } catch (error) {
           throwIfAborted(signal);
+          errors.push(new YoutubeJsClientError(clientType, error));
           lastError = error;
         }
       }
-      rethrowYoutubeJsError(lastError, signal);
+      rethrowYoutubeJsError(
+        lastError instanceof YoutubeAudioError
+          ? lastError
+          : new AggregateError(errors, 'Every YouTube.js client failed.'),
+        signal,
+      );
     },
   };
 

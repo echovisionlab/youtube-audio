@@ -32,7 +32,10 @@ length. The adapter tries the `VISIONOS` and `YTKIDS` YouTube.js clients in
 order, accepting a source only after exact one-byte reads succeed at the
 beginning, middle, and end of the file. This keeps source preparation bounded
 for long public videos while rejecting URLs that resolve but later fail random
-access. Callers may override `client` when required. YouTube.js and the upstream
+access. Callers may override `client` when required. When every client fails,
+the `UPSTREAM_FAILURE` error's `cause` is an `AggregateError` with one error per
+client, in order; each has a `client` property and that client's own error as
+its `cause`. YouTube.js and the upstream
 private API can change independently; keep
 resolution failures observable and update this package rather than adding
 fallback scraping to the web application.

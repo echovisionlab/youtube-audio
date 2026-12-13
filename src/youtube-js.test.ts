@@ -307,17 +307,36 @@ describe('YouTube.js provider', () => {
     const classifiedProvider = createYoutubeJsAudioProvider({
       innertube: fakeClient({}, {}, classified) as never,
     });
-    const unknown = new Error('secret');
     const unknownProvider = createYoutubeJsAudioProvider({
-      innertube: fakeClient({}, {}, unknown) as never,
+      innertube: fakeClient({}, {}, new Error('secret')) as never,
     });
 
     await expect(classifiedProvider.resolve(VIDEO)).rejects.toBe(classified);
     await expect(unknownProvider.resolve(VIDEO)).rejects.toMatchObject({
-      cause: unknown,
       code: 'UPSTREAM_FAILURE',
       message: 'YouTube.js could not resolve the audio source.',
     });
+  });
+
+  it('keeps every client error, in order, when all clients fail', async () => {
+    const visionError = new Error('Request failed');
+    const kidsError = new Error('This video is unavailable');
+    const client = fakeClient();
+    client.getBasicInfo.mockImplementation(async (_videoId: string, options: { client: string }) => {
+      throw options.client === 'VISIONOS' ? visionError : kidsError;
+    });
+
+    const error = await createYoutubeJsAudioProvider({ innertube: client as never })
+      .resolve(VIDEO)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: 'UPSTREAM_FAILURE' });
+    const cause = (error as Error).cause;
+    expect(cause).toBeInstanceOf(AggregateError);
+    expect((cause as AggregateError).errors).toEqual([
+      expect.objectContaining({ cause: visionError, client: 'VISIONOS' }),
+      expect.objectContaining({ cause: kidsError, client: 'YTKIDS' }),
+    ]);
   });
 
   it('honors cancellation before creation, after creation, and during resolution', async () => {
