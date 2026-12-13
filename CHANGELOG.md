@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/echovisionlab/youtube-audio/compare/v0.1.8...v0.1.9) (2026-12-13)
+
+
+### Bug Fixes
+
+* retry transient upstream fetch failures ([#31](https://github.com/echovisionlab/youtube-audio/issues/31)) ([0620623](https://github.com/echovisionlab/youtube-audio/commit/06206237fe6774e891a253173400d9562e513496))
+
 ## [0.1.8](https://github.com/echovisionlab/youtube-audio/compare/v0.1.7...v0.1.8) (2026-11-22)
 
 
