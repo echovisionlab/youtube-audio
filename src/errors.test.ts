@@ -12,4 +12,10 @@ describe('YoutubeAudioError', () => {
       name: 'YoutubeAudioError',
     });
   });
+
+  it('keeps the original error as its cause', () => {
+    const cause = new TypeError('fetch failed');
+
+    expect(new YoutubeAudioError('UPSTREAM_FAILURE', 'failed', { cause }).cause).toBe(cause);
+  });
 });

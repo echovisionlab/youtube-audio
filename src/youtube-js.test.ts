@@ -40,7 +40,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetcher);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe('YouTube.js provider', () => {
   it('lazily creates one client and resolves a finite audio-only source', async () => {
@@ -171,6 +174,25 @@ describe('YouTube.js provider', () => {
     expect(mocks.platform.shim.eval).not.toHaveBeenCalled();
   });
 
+  it('retries a range probe whose fetch throws once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fetcher.mockRejectedValueOnce(new TypeError('fetch failed'));
+
+    const pending = createYoutubeJsAudioProvider({
+      client: 'VISIONOS',
+      innertube: fakeClient() as never,
+    }).resolve(VIDEO);
+    await vi.runAllTimersAsync();
+
+    await expect(pending).resolves.toMatchObject({ size: 4 });
+    expect(fetcher.mock.calls.map(([, init]) => new Headers(init?.headers).get('range'))).toEqual([
+      'bytes=0-0',
+      'bytes=0-0',
+      'bytes=1-1',
+      'bytes=3-3',
+    ]);
+  });
+
   it('passes cancellation to range probes and tolerates body cancellation failure', async () => {
     const controller = new AbortController();
     const cancel = vi.fn().mockRejectedValue(new Error('body already closed'));
@@ -285,12 +307,14 @@ describe('YouTube.js provider', () => {
     const classifiedProvider = createYoutubeJsAudioProvider({
       innertube: fakeClient({}, {}, classified) as never,
     });
+    const unknown = new Error('secret');
     const unknownProvider = createYoutubeJsAudioProvider({
-      innertube: fakeClient({}, {}, new Error('secret')) as never,
+      innertube: fakeClient({}, {}, unknown) as never,
     });
 
     await expect(classifiedProvider.resolve(VIDEO)).rejects.toBe(classified);
     await expect(unknownProvider.resolve(VIDEO)).rejects.toMatchObject({
+      cause: unknown,
       code: 'UPSTREAM_FAILURE',
       message: 'YouTube.js could not resolve the audio source.',
     });

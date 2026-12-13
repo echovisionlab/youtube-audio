@@ -11,8 +11,8 @@ export type YoutubeAudioErrorCode =
 export class YoutubeAudioError extends Error {
   readonly code: YoutubeAudioErrorCode;
 
-  constructor(code: YoutubeAudioErrorCode, message: string) {
-    super(message);
+  constructor(code: YoutubeAudioErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'YoutubeAudioError';
     this.code = code;
   }

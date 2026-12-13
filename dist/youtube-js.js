@@ -1,5 +1,6 @@
 import { Innertube, Platform } from 'youtubei.js';
 import { YoutubeAudioError } from './errors.js';
+import { fetchWithRetry } from './fetch-retry.js';
 const DEFAULT_CLIENT_TYPES = [
     'VISIONOS',
     'YTKIDS',
@@ -89,7 +90,7 @@ async function validateRandomAccessSource(source, fetcher, signal) {
     ]);
     for (const position of positions) {
         throwIfAborted(signal);
-        const response = await fetcher(source.url, {
+        const response = await fetchWithRetry(fetcher, source.url, {
             headers: { Range: `bytes=${position}-${position}` },
             ...(signal === undefined ? {} : { signal }),
         });
@@ -211,6 +212,6 @@ function rethrowYoutubeJsError(error, signal) {
     if (error instanceof YoutubeAudioError) {
         throw error;
     }
-    throw new YoutubeAudioError('UPSTREAM_FAILURE', 'YouTube.js could not resolve the audio source.');
+    throw new YoutubeAudioError('UPSTREAM_FAILURE', 'YouTube.js could not resolve the audio source.', { cause: error });
 }
 //# sourceMappingURL=youtube-js.js.map
